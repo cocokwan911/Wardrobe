@@ -73,6 +73,7 @@
 
     
     .garment-editing {
+      touch-action: none;
       outline: 2px dashed #5C5550;
       outline-offset: 2px;
       border-radius: 8px;
@@ -238,6 +239,7 @@
                 <span id="labelScale" class="font-semibold text-accent">100%</span>
               </div>
               <input id="sliderScale" type="range" class="soft-slider" min="0.3" max="2.0" step="0.02" value="1" />
+              <div class="flex justify-between mt-1.5"><button type="button" data-step-target="sliderScale" data-step-delta="-0.01" aria-label="-" class="w-8 h-8 rounded-lg bg-cardBg border border-borderSoft text-accent flex items-center justify-center shadow-sm active:scale-90 transition"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg></button><button type="button" data-step-target="sliderScale" data-step-delta="0.01" aria-label="+" class="w-8 h-8 rounded-lg bg-cardBg border border-borderSoft text-accent flex items-center justify-center shadow-sm active:scale-90 transition"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
             </div>
             <div>
               <div class="flex justify-between text-[11px] text-accentMuted mb-1">
@@ -245,6 +247,7 @@
                 <span id="labelX" class="font-semibold text-accent">50%</span>
               </div>
               <input id="sliderX" type="range" class="soft-slider" min="0" max="100" step="0.5" value="50" />
+              <div class="flex justify-between mt-1.5"><button type="button" data-step-target="sliderX" data-step-delta="-1" aria-label="-" class="w-8 h-8 rounded-lg bg-cardBg border border-borderSoft text-accent flex items-center justify-center shadow-sm active:scale-90 transition"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg></button><button type="button" data-step-target="sliderX" data-step-delta="1" aria-label="+" class="w-8 h-8 rounded-lg bg-cardBg border border-borderSoft text-accent flex items-center justify-center shadow-sm active:scale-90 transition"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
             </div>
             <div>
               <div class="flex justify-between text-[11px] text-accentMuted mb-1">
@@ -252,6 +255,7 @@
                 <span id="labelY" class="font-semibold text-accent">50%</span>
               </div>
               <input id="sliderY" type="range" class="soft-slider" min="0" max="100" step="0.5" value="50" />
+              <div class="flex justify-between mt-1.5"><button type="button" data-step-target="sliderY" data-step-delta="-1" aria-label="-" class="w-8 h-8 rounded-lg bg-cardBg border border-borderSoft text-accent flex items-center justify-center shadow-sm active:scale-90 transition"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M5 12h14"/></svg></button><button type="button" data-step-target="sliderY" data-step-delta="1" aria-label="+" class="w-8 h-8 rounded-lg bg-cardBg border border-borderSoft text-accent flex items-center justify-center shadow-sm active:scale-90 transition"><svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
             </div>
           </div>
         </div>
@@ -817,10 +821,25 @@
       let startX = 0, startY = 0;
       let initX = 0, initY = 0;
       let stageRect = null;
+      let pinching = false;
+      let pinchStartDist = 0, pinchInitScale = 1;
+      let pinchStartMid = null, pinchInitX = 0, pinchInitY = 0;
+      const touchDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
 
       const onStart = (e) => {
         if (!state.editing) return;
         e.stopPropagation();
+        if (e.touches && e.touches.length === 2) {
+          pinching = true; dragging = false;
+          pinchStartDist = touchDist(e.touches);
+          pinchInitScale = state.editing.scale;
+          stageRect = document.getElementById('stageContainer').getBoundingClientRect();
+          pinchStartMid = { x: (e.touches[0].clientX + e.touches[1].clientX) / 2,
+                            y: (e.touches[0].clientY + e.touches[1].clientY) / 2 };
+          pinchInitX = state.editing.x;
+          pinchInitY = state.editing.y;
+          return;
+        }
         dragging = true;
         stageRect = document.getElementById('stageContainer').getBoundingClientRect();
         const pt = e.touches ? e.touches[0] : e;
@@ -831,6 +850,22 @@
       };
 
       const onMove = (e) => {
+        if (pinching && e.touches && e.touches.length === 2 && state.editing) {
+          e.preventDefault();
+          const ratio = touchDist(e.touches) / pinchStartDist;
+          state.editing.scale = Math.min(2.0, Math.max(0.3, pinchInitScale * ratio));
+          el.style.width = `${64 * state.editing.scale}%`;
+          if (pinchStartMid && stageRect) {
+            const midX = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+            const midY = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+            state.editing.x = Math.min(100, Math.max(0, pinchInitX + ((midX - pinchStartMid.x) / stageRect.width) * 100));
+            state.editing.y = Math.min(100, Math.max(0, pinchInitY + ((midY - pinchStartMid.y) / stageRect.height) * 100));
+            el.style.left = `${state.editing.x}%`;
+            el.style.top = `${state.editing.y}%`;
+          }
+          syncEditSliders();
+          return;
+        }
         if (!dragging || !state.editing || !stageRect) return;
         e.preventDefault();
         const pt = e.touches ? e.touches[0] : e;
@@ -843,7 +878,7 @@
         syncEditSliders();
       };
 
-      const onEnd = () => { dragging = false; };
+      const onEnd = (e) => { dragging = false; if (!e.touches || e.touches.length < 2) pinching = false; };
 
       el.addEventListener('mousedown', onStart);
       el.addEventListener('touchstart', onStart, { passive: true });
@@ -1017,11 +1052,24 @@
         }
       };
 
+
+      document.querySelectorAll('[data-step-target]').forEach(btn => {
+        btn.onclick = () => {
+          const slider = document.getElementById(btn.dataset.stepTarget);
+          const delta = parseFloat(btn.dataset.stepDelta);
+          const next = Math.min(parseFloat(slider.max),
+            Math.max(parseFloat(slider.min), parseFloat(slider.value) + delta));
+          slider.value = Math.round(next * 100) / 100;
+          slider.dispatchEvent(new Event('input', { bubbles: true }));
+        };
+      });
+
       document.getElementById('btnSaveEdit').onclick = saveEditMode;
       document.getElementById('btnCancelEdit').onclick = () => exitEditMode(true);
     }
 
     async function bootstrap() {
+      if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
       try {
         await initDB();
         const storedItems = await dbGetAllItems();
